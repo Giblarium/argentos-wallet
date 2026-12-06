@@ -119,8 +119,12 @@
   nav button .ic{font-size:18px;line-height:1;}
   nav button.active{color:var(--accent2);}
   .pickbtn{background:none;border:none;color:var(--accent);font-size:18px;cursor:pointer;padding:0 2px;line-height:1;}
+  .linkbtn{display:inline-flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;text-decoration:none;padding:0 2px;line-height:1;}
+  .acts{white-space:nowrap;}
   .pick-list{max-height:56vh;overflow:auto;margin:0 -4px;}
-  .pick-item{display:block;width:100%;text-align:left;background:none;border:none;border-bottom:1px solid var(--line);color:var(--ink);font:inherit;padding:9px 6px;cursor:pointer;}
+  .pick-row{display:flex;align-items:stretch;border-bottom:1px solid var(--line);}
+  .pick-item{flex:1;display:block;text-align:left;background:none;border:none;color:var(--ink);font:inherit;padding:9px 6px;cursor:pointer;}
+  .pick-open{display:flex;align-items:center;justify-content:center;width:38px;color:var(--accent);text-decoration:none;font-size:16px;border-left:1px solid var(--line);}
   .pick-item:active{background:var(--panel2);}
   .pick-item .nm{display:block;font-size:13.5px;}
   .pick-item .mt{display:block;font-size:11px;color:var(--dim);margin-top:2px;}
@@ -233,7 +237,7 @@
     </div>
     <div class="card">
       <table id="magic"><thead>
-        <tr><th style="width:42%">Предмет</th><th style="width:26%">Эффект / редкость</th><th style="width:20%">У кого</th><th style="width:30px"></th><th style="width:30px"></th></tr>
+        <tr><th style="width:42%">Предмет</th><th style="width:26%">Эффект / редкость</th><th style="width:20%">У кого</th><th style="width:56px"></th><th style="width:30px"></th></tr>
       </thead><tbody></tbody><tfoot></tfoot></table>
     </div>
   </section>
@@ -447,6 +451,15 @@ function ownerSelect(table,idx,cur){
 }
 function autoGrow(el){if(!el)return;el.style.height="auto";el.style.height=Math.max(el.scrollHeight,33)+"px";}
 function growAll(){document.querySelectorAll("textarea.grow").forEach(autoGrow);}
+const DND_SU_ITEMS="https://dnd.su/items/";
+function itemUrl(r){
+  if(!r)return DND_SU_ITEMS;
+  const direct=String(r.url||"").trim();
+  if(direct)return direct;
+  const name=String(r.item||"").trim();
+  const hit=name?ITEMS.find(x=>x.name===name):null;
+  return hit&&hit.url?hit.url:DND_SU_ITEMS;
+}
 function renderTable(name){
   const rows=state[name];
   const tb=document.querySelector("#"+name+" tbody");
@@ -464,7 +477,7 @@ function renderTable(name){
       <td><textarea class="grow" rows="1" data-tbl="magic" data-idx="${i}" data-f="item" placeholder="название">${esc(r.item)}</textarea></td>
       <td><input data-tbl="magic" data-idx="${i}" data-f="effect" value="${esc(r.effect)}"></td>
       <td>${ownerSelect("magic",i,r.owner)}</td>
-      <td><button class="pickbtn" data-pick="magic" data-idx="${i}" aria-label="Выбрать из списка предметов" title="Выбрать из списка">⌕</button></td>
+      <td class="acts"><button class="pickbtn" data-pick="magic" data-idx="${i}" aria-label="Выбрать из списка предметов" title="Выбрать из списка">⌕</button><a class="linkbtn" href="${esc(itemUrl(r))}" target="_blank" rel="noopener" aria-label="Открыть на dnd.su" title="Открыть на dnd.su">↗</a></td>
       <td><button class="del" data-del="magic" data-idx="${i}">×</button></td></tr>`).join("");
     tf.innerHTML="";
     growAll();
@@ -507,7 +520,7 @@ function toast(msg){
   clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),1600);
 }
 
-const ITEMS=(window.WALLET_ITEMS||[]).map(it=>({name:it[0]||"",eng:it[1]||"",rarity:it[2]||"",type:it[3]||""}));
+const ITEMS=(window.WALLET_ITEMS||[]).map(it=>({name:it[0]||"",eng:it[1]||"",rarity:it[2]||"",type:it[3]||"",url:it[4]||""}));
 const PICKOVERLAY=document.getElementById("pickOverlay");
 let pickIdx=-1;
 function normq(s){return String(s||"").toLowerCase().replace(/ё/g,"е");}
@@ -519,10 +532,13 @@ function renderPickList(q){
   document.getElementById("pickCount").textContent=ITEMS.length
     ? (nq?`Найдено: ${found.length}`:`Всего предметов: ${ITEMS.length}`)
     : "Список предметов не загружен.";
-  list.innerHTML=shown.map(o=>`<button class="pick-item" data-pick-idx="${o.i}" role="option">`
+  list.innerHTML=shown.map(o=>`<div class="pick-row">`
+    +`<button class="pick-item" data-pick-idx="${o.i}" role="option">`
     +`<span class="nm">${esc(o.it.name)}</span>`
     +`<span class="mt">${esc([o.it.rarity,o.it.type].filter(Boolean).join(" · "))}</span>`
-    +`</button>`).join("")
+    +`</button>`
+    +`<a class="pick-open" href="${esc(o.it.url||DND_SU_ITEMS)}" target="_blank" rel="noopener" aria-label="Открыть на dnd.su" title="Открыть на dnd.su">↗</a>`
+    +`</div>`).join("")
     +(found.length>shown.length?`<div class="hint" style="padding:8px 6px">Показаны первые ${shown.length} из ${found.length}. Уточни поиск.</div>`:"");
 }
 function openPick(idx){
@@ -543,6 +559,7 @@ document.getElementById("pickList").addEventListener("click",e=>{
   const it=ITEMS[+b.dataset.pickIdx];const r=state.magic[pickIdx];
   if(!it||!r)return;
   r.item=it.name;
+  r.url=it.url||"";
   if(!String(r.effect||"").trim())r.effect=[it.rarity,it.type].filter(Boolean).join(" · ");
   save();renderTable("magic");closePick();toast("Предмет выбран");
 });
@@ -560,7 +577,11 @@ function onField(e){
   }else if(t.dataset.tbl){
     const arr=state[t.dataset.tbl];const r=arr[+t.dataset.idx];if(!r)return;
     r[t.dataset.f]=t.value;
-    if(t.dataset.f==="item"&&t.tagName==="TEXTAREA")autoGrow(t);
+    if(t.dataset.tbl==="magic"&&t.dataset.f==="item"){
+      r.url="";autoGrow(t);
+      const a=t.closest("tr").querySelector(".linkbtn");
+      if(a)a.href=itemUrl(r);
+    }
     if(t.dataset.tbl==="treasures"||t.dataset.tbl==="journal")updateTotals(t.dataset.tbl);
     save();
   }
