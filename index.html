@@ -10,7 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Кошелёк — Аргентос и свита</title>
+<title>Аргентос</title>
 <style>
   :root{
     --bg:#0a1620;
@@ -182,20 +182,80 @@
     @page{size:A4 portrait;margin:12mm;}
   }
 </style>
+<link rel="stylesheet" href="sheet.css">
 </head>
 <body>
 <header>
-  <h1>Кошелёк — Аргентос и свита</h1>
-  <div class="sub" id="stamp">D&amp;D 5e · кампания «Серебряный Рассвет»</div>
+  <div class="h-row">
+    <div>
+      <h1>Аргентос</h1>
+      <div class="sub" id="stamp">D&amp;D 5e · редакция 2014 · кампания «Серебряный Рассвет»</div>
+    </div>
+    <button class="h-gear" id="dataBtn" aria-label="Данные приложения" title="Данные приложения">⚙</button>
+  </div>
+  <div class="h-stats" id="hStats"></div>
 </header>
 
 <main>
-  <section class="tab active" id="tab-wallets">
+  <section class="tab active" id="tab-sheet">
+    <div id="sheetHero"></div>
+    <div id="sheetQuick" class="quickgrid"></div>
+    <h2>Характеристики и спасброски</h2>
+    <div id="sheetAbilities"></div>
+    <h2>Сопротивления</h2>
+    <div id="sheetResistances"></div>
+    <h2>Навыки</h2>
+    <div id="sheetSkills"></div>
+    <h2>Умения и черты</h2>
+    <div id="sheetFeatures"></div>
+    <h2>Снаряжение</h2>
+    <div id="sheetEquipment"></div>
+    <h2>Счётчики</h2>
+    <div id="sheetCounters"></div>
+  </section>
+
+  <section class="tab" id="tab-combat">
+    <div id="combatMain"></div>
+    <h2>Ресурсы</h2>
+    <div id="combatResources" class="resgrid"></div>
+    <h2>Атаки</h2>
+    <div id="combatAttacks"></div>
+    <h2>Особые действия</h2>
+    <div id="combatSpecial"></div>
+    <h2>Кубики</h2>
+    <div id="combatDice"></div>
+    <h2>Журнал бросков</h2>
+    <div id="combatLog"></div>
+  </section>
+
+  <section class="tab" id="tab-magic">
+    <div id="magicTop"></div>
+    <h2>Заклинания</h2>
+    <div id="magicList"></div>
+    <h2>Заговоры и дары</h2>
+    <div id="magicExtra"></div>
+  </section>
+
+  <section class="tab" id="tab-dragon">
+    <div id="dragonFrost"></div>
+    <h2>Развитие дрейка</h2>
+    <div id="dragonProgress"></div>
+    <div id="dragonForm"></div>
+  </section>
+
+  <section class="tab" id="tab-wallet">
+    <div class="wseg" id="walletSeg">
+      <button data-wsub="wallets" class="active">Кошельки</button>
+      <button data-wsub="lk">ЛК</button>
+      <button data-wsub="treasures">Ценности</button>
+      <button data-wsub="journal">Журнал</button>
+    </div>
+  <section class="wallet-panel active" id="tab-wallets">
     <h2>Кошельки · итого <span id="grand">≈ 0 зм</span></h2>
     <div id="wallets"></div>
   </section>
 
-  <section class="tab" id="tab-lk">
+  <section class="wallet-panel" id="tab-lk">
     <h2>ЛК — топливо Фроствинга</h2>
     <div class="card">
       <div class="field">
@@ -219,7 +279,17 @@
     </div>
   </section>
 
-  <section class="tab" id="tab-treasures">
+  <section class="wallet-panel" id="tab-treasures">
+    <div class="rowhead">
+      <h2>Обычные предметы</h2>
+      <button class="btn small" data-add="items">+ строка</button>
+    </div>
+    <div class="card">
+      <table id="items"><thead>
+        <tr><th style="width:34%">Предмет</th><th style="width:36%">Заметка</th><th style="width:20%">У кого</th><th style="width:30px"></th><th style="width:30px"></th></tr>
+      </thead><tbody></tbody><tfoot></tfoot></table>
+    </div>
+
     <div class="rowhead">
       <h2>Драгоценности и искусство</h2>
       <button class="btn small" data-add="treasures">+ строка</button>
@@ -242,7 +312,7 @@
     </div>
   </section>
 
-  <section class="tab" id="tab-journal">
+  <section class="wallet-panel" id="tab-journal">
     <div class="rowhead">
       <h2>Журнал операций</h2>
       <button class="btn small" data-add="journal">+ строка</button>
@@ -254,8 +324,10 @@
       <tfoot></tfoot></table>
     </div>
   </section>
+  </section>
 
   <section class="tab" id="tab-data">
+    <button class="btn small data-back" id="backFromData">← Назад</button>
     <h2>Данные</h2>
     <div class="card">
       <button class="btn primary block" id="install" style="display:none">Установить на главный экран</button>
@@ -279,11 +351,11 @@
 </main>
 
 <nav>
-  <button data-tab="wallets" class="active"><span class="ic">👝</span>Кошельки</button>
-  <button data-tab="lk"><span class="ic">💎</span>ЛК</button>
-  <button data-tab="treasures"><span class="ic">🏆</span>Ценности</button>
-  <button data-tab="journal"><span class="ic">📜</span>Журнал</button>
-  <button data-tab="data"><span class="ic">⚙️</span>Данные</button>
+  <button data-tab="sheet" class="active"><span class="ic">👤</span>Лист</button>
+  <button data-tab="combat"><span class="ic">⚔️</span>Бой</button>
+  <button data-tab="magic"><span class="ic">✨</span>Магия</button>
+  <button data-tab="dragon"><span class="ic">🐲</span>Дракон</button>
+  <button data-tab="wallet"><span class="ic">👝</span>Кошелёк</button>
 </nav>
 
 <button class="fab no-print" id="fab" aria-label="Новая операция">＋</button>
@@ -343,11 +415,12 @@
 <div class="toast" id="toast"></div>
 
 <script src="items-data.js"></script>
+<script src="sheet-data.js"></script>
 <script>
 const KEY="argentos-wallet-v2";
 const COINS=[["mm","мм"],["sm","см"],["zm","зм"]];
 const LK_PER_KP=5;
-const STATE_VERSION=2;
+const STATE_VERSION=3;
 const WALLET_SEED=[
   {id:"argentos",name:"Аргентос Серебряный Рассвет",role:"носит сам"},
   {id:"prygun",name:"Прыгун",role:"интендант · финансы и торговля"},
@@ -363,17 +436,88 @@ function def(){
     version:STATE_VERSION,
     wallets:WALLET_SEED.map(seedWallet),
     lk:{stock:0,kp:0,holder:"",note:""},
-    treasures:[],magic:[],journal:[]
+    items:[],treasures:[],magic:[],journal:[]
   };
+}
+function normItem(n){
+  return String(n||"").trim().toLowerCase().replace(/ё/g,"е")
+    .replace(/[–—-]/g,"-").replace(/\s+/g," ");
+}
+function inventorySeed(){
+  const seed=(window.ARGENTOS&&window.ARGENTOS.inventorySeed)||{items:[],magic:[],treasures:[]};
+  return {
+    items:(seed.items||[]).map(x=>Object.assign({},x)),
+    magic:(seed.magic||[]).map(x=>Object.assign({},x)),
+    treasures:(seed.treasures||[]).map(x=>Object.assign({},x))
+  };
+}
+function migrateInventory(s){
+  const seed=inventorySeed();
+  const moved=[];
+  const isMoved=name=>{
+    const n=normItem(name);
+    return n.indexOf("камень послания (валерия")===0 ||
+      n.indexOf("камень послания (валентина")===0 ||
+      n==="развивающийся плащ" ||
+      n==="бутылка с бесконечным кофе" ||
+      n==="удобный мешок специй хеварда" ||
+      n==="лопаты";
+  };
+  const fixedName=name=>normItem(name).indexOf("камень послания (валерия")===0
+    ? "Камень послания (Валентина — Зарим Аль Дамир)"
+    : String(name||"").trim();
+
+  s.items=Array.isArray(s.items)?s.items:[];
+  s.magic=Array.isArray(s.magic)?s.magic:[];
+  s.treasures=Array.isArray(s.treasures)?s.treasures:[];
+
+  s.magic=s.magic.filter(r=>{
+    if(r&&isMoved(r.item)){
+      moved.push({item:fixedName(r.item),note:r.effect||"",owner:r.owner||""});
+      return false;
+    }
+    return true;
+  });
+
+  seed.items.forEach(it=>{
+    if(!s.items.some(x=>normItem(x.item)===normItem(it.item))) s.items.push(Object.assign({},it));
+  });
+  moved.forEach(it=>{
+    if(!s.items.some(x=>normItem(x.item)===normItem(it.item))) s.items.push(it);
+  });
+
+  if(!s.magic.length) s.magic=seed.magic;
+  if(!s.magic.some(x=>normItem(x.item)==="хрустальный клинок")){
+    const blade=seed.magic.filter(x=>normItem(x.item)==="хрустальный клинок")[0];
+    if(blade) s.magic.push(Object.assign({},blade));
+  }
+  const blade=s.magic.filter(x=>normItem(x.item)==="хрустальный клинок")[0];
+  if(blade&&!String(blade.effect||"").trim()){
+    blade.effect="Рапира · +1к8 излучением · 3 заряда (1к3 на рассвете) · заряд лечит на урон излучением";
+  }
+
+  if(!s.treasures.some(x=>normItem(x.item)==="драгоценные камни")){
+    s.treasures.push({item:"Драгоценные камни",value:"",owner:"Аргентос"});
+  }
 }
 function normalize(s){
   const d=def();
   s.wallets=Array.isArray(s.wallets)?s.wallets:[];
   s.lk=Object.assign({},d.lk,s.lk||{});
+  s.items=Array.isArray(s.items)?s.items:[];
   s.treasures=Array.isArray(s.treasures)?s.treasures:[];
   s.magic=Array.isArray(s.magic)?s.magic:[];
   s.journal=Array.isArray(s.journal)?s.journal:[];
   if(!s.version||s.version<2){
+    const verrak=s.wallets.filter(w=>w&&(w.id==="verrak"||w.name==="Веррак"))[0];
+    const prygun=s.wallets.filter(w=>w&&w.id==="prygun")[0];
+    if(verrak&&prygun){
+      ["mm","sm","zm"].forEach(k=>{prygun.coins=prygun.coins||{};prygun.coins[k]=String(num(prygun.coins[k])+num(verrak.coins&&verrak.coins[k]));});
+      prygun.lk=String(num(prygun.lk)+num(verrak.lk));
+      s.wallets=s.wallets.filter(w=>w!==verrak);
+    }else if(verrak){
+      verrak.id="prygun";verrak.name="Прыгун";verrak.role="интендант · финансы и торговля";
+    }
     s.wallets=s.wallets.filter(w=>w&&w.id!=="verrak"&&w.name!=="Веррак");
     WALLET_SEED.forEach(seed=>{
       if(!s.wallets.some(w=>w&&w.id===seed.id))s.wallets.push(seedWallet(seed));
@@ -384,6 +528,7 @@ function normalize(s){
     [...s.treasures,...s.magic].forEach(r=>{if(r&&r.owner==="Веррак")r.owner="Прыгун";});
     s.version=2;
   }
+  if(!s.version||s.version<3){ migrateInventory(s); s.version=3; }
   s.wallets.forEach(w=>{
     w.coins=Object.assign({mm:0,sm:0,zm:0},w.coins||{});
     if(w.lk==null)w.lk=0;
@@ -394,10 +539,27 @@ function normalize(s){
 let state=load();
 save();
 function load(){
-  try{const r=localStorage.getItem(KEY);if(r)return normalize(JSON.parse(r));}catch(e){}
-  return def();
+  try{
+    const r=localStorage.getItem(KEY);
+    if(r){
+      const parsed=JSON.parse(r);
+      if(!parsed.version||parsed.version<3){
+        try{ if(!localStorage.getItem("argentos-wallet-pre-v3-backup")) localStorage.setItem("argentos-wallet-pre-v3-backup",r); }catch(e){}
+      }
+      return normalize(parsed);
+    }
+  }catch(e){}
+  const s=def();
+  const seed=inventorySeed();
+  s.items=seed.items;s.magic=seed.magic;s.treasures=seed.treasures;
+  return s;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+function save(){
+  try{
+    localStorage.setItem(KEY,JSON.stringify(state));
+    window.dispatchEvent(new CustomEvent("argentos:wallet-changed"));
+  }catch(e){}
+}
 function num(v){const n=parseFloat(String(v).replace(",","."));return isFinite(n)?n:0;}
 function zmOf(c){return num(c.mm)/100+num(c.sm)/10+num(c.zm);}
 function fmt(n){return (Math.round(n*100)/100).toLocaleString("ru-RU");}
@@ -464,6 +626,16 @@ function renderTable(name){
   const rows=state[name];
   const tb=document.querySelector("#"+name+" tbody");
   const tf=document.querySelector("#"+name+" tfoot")||{innerHTML:""};
+  if(name==="items"){
+    tb.innerHTML=rows.map((r,i)=>`<tr>
+      <td><input data-tbl="items" data-idx="${i}" data-f="item" value="${esc(r.item)}"></td>
+      <td><input data-tbl="items" data-idx="${i}" data-f="note" value="${esc(r.note)}"></td>
+      <td>${ownerSelect("items",i,r.owner)}</td>
+      <td class="acts"><a class="linkbtn" href="${esc(itemUrl(r))}" target="_blank" rel="noopener" aria-label="Открыть на dnd.su" title="Открыть на dnd.su">↗</a></td>
+      <td><button class="del" data-del="items" data-idx="${i}">×</button></td></tr>`).join("");
+    tf.innerHTML="";
+    return;
+  }
   if(name==="treasures"){
     tb.innerHTML=rows.map((r,i)=>`<tr>
       <td><input data-tbl="treasures" data-idx="${i}" data-f="item" value="${esc(r.item)}"></td>
@@ -513,11 +685,14 @@ function renderLKFields(){
   updateLK();
 }
 function renderAll(){
-  renderWallets();renderLKFields();renderTable("treasures");renderTable("magic");renderTable("journal");fillWallets();
+  renderWallets();renderLKFields();renderTable("items");renderTable("treasures");renderTable("magic");renderTable("journal");fillWallets();
 }
-function toast(msg){
-  const t=document.getElementById("toast");t.textContent=msg;t.classList.add("show");
-  clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),1600);
+function toast(msg,kind){
+  const t=document.getElementById("toast");t.textContent=msg;
+  t.classList.remove("crit");
+  if(kind)t.classList.add(kind);
+  t.classList.add("show");
+  clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show","crit"),2400);
 }
 
 const ITEMS=(window.WALLET_ITEMS||[]).map(it=>({name:it[0]||"",eng:it[1]||"",rarity:it[2]||"",type:it[3]||"",url:it[4]||""}));
@@ -577,9 +752,9 @@ function onField(e){
   }else if(t.dataset.tbl){
     const arr=state[t.dataset.tbl];const r=arr[+t.dataset.idx];if(!r)return;
     r[t.dataset.f]=t.value;
-    if(t.dataset.tbl==="magic"&&t.dataset.f==="item"){
+    if((t.dataset.tbl==="magic"||t.dataset.tbl==="items")&&t.dataset.f==="item"){
       r.url="";autoGrow(t);
-      const a=t.closest("tr").querySelector(".linkbtn");
+      const a=t.closest("tr")&&t.closest("tr").querySelector(".linkbtn");
       if(a)a.href=itemUrl(r);
     }
     if(t.dataset.tbl==="treasures"||t.dataset.tbl==="journal")updateTotals(t.dataset.tbl);
@@ -595,6 +770,7 @@ document.addEventListener("click",e=>{
   if(b.dataset.add){
     const n=b.dataset.add;
     if(n==="treasures")state.treasures.push({item:"",value:"",owner:""});
+    if(n==="items")state.items.push({item:"",note:"",owner:""});
     if(n==="magic")state.magic.push({item:"",effect:"",owner:""});
     if(n==="journal")state.journal.push({date:"",desc:"",income:"",expense:"",who:""});
     renderTable(n);save();return;
@@ -604,29 +780,43 @@ document.addEventListener("click",e=>{
     state[b.dataset.del].splice(+b.dataset.idx,1);renderTable(b.dataset.del);save();return;
   }
 });
+let prevTab="sheet", lastWalletSub="wallets";
 function switchTab(id){
-  document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("active",s.id==="tab-"+id));
+  if(id!=="data") prevTab=id;
+  document.querySelectorAll("main > section.tab").forEach(s=>s.classList.toggle("active",s.id==="tab-"+id));
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===id));
+  if(id==="wallet") switchWalletSub(lastWalletSub);
+  const fab=document.getElementById("fab");
+  if(fab) fab.classList.toggle("show-fab", id==="wallet");
   growAll();
   window.scrollTo({top:0});
 }
+function switchWalletSub(sub){
+  lastWalletSub=sub;
+  document.querySelectorAll(".wallet-panel").forEach(p=>p.classList.toggle("active",p.id==="tab-"+sub));
+  document.querySelectorAll("#walletSeg button").forEach(b=>b.classList.toggle("active",b.dataset.wsub===sub));
+  growAll();
+}
+document.getElementById("walletSeg").addEventListener("click",e=>{
+  const b=e.target.closest("button[data-wsub]"); if(b) switchWalletSub(b.dataset.wsub);
+});
+document.getElementById("dataBtn").addEventListener("click",()=>{
+  const onData=document.getElementById("tab-data").classList.contains("active");
+  switchTab(onData?prevTab:"data");
+});
+document.getElementById("backFromData").addEventListener("click",()=>switchTab(prevTab));
 
 document.getElementById("print").addEventListener("click",()=>window.print());
 document.getElementById("export").addEventListener("click",()=>{
-  const blob=new Blob([JSON.stringify(state,null,2)],{type:"application/json"});
-  const a=document.createElement("a");
-  a.href=URL.createObjectURL(blob);
-  a.download="koshelek-argentos-"+new Date().toISOString().slice(0,10)+".json";
-  a.click();URL.revokeObjectURL(a.href);toast("Файл сохранён");
+  if(window.SheetApp) window.SheetApp.exportAll(); else toast("Приложение ещё загружается");
 });
 document.getElementById("importfile").addEventListener("change",e=>{
-  const f=e.target.files[0];if(!f)return;
-  const r=new FileReader();
-  r.onload=()=>{try{state=normalize(JSON.parse(r.result));save();renderAll();toast("Импортировано");}catch(err){toast("Ошибка файла");}};
-  r.readAsText(f);e.target.value="";
+  const f=e.target.files[0]; if(!f)return;
+  e.target.value="";
+  if(window.SheetApp) window.SheetApp.importAll(f); else toast("Приложение ещё загружается");
 });
 document.getElementById("reset").addEventListener("click",()=>{
-  if(confirm("Сбросить все данные кошелька?")){state=def();save();renderAll();toast("Сброшено");}
+  if(window.SheetApp) window.SheetApp.resetAll(); else toast("Приложение ещё загружается");
 });
 
 let deferred=null;
@@ -644,7 +834,7 @@ if("serviceWorker" in navigator){
     }
   });
 }
-document.getElementById("stamp").textContent="D&D 5e · сохранено "+new Date().toLocaleString("ru-RU");
+document.getElementById("stamp").textContent="D&D 5e · 2014 · сохранено "+new Date().toLocaleString("ru-RU");
 
 const OVERLAY=document.getElementById("opOverlay");
 let opType="expense";
@@ -713,7 +903,18 @@ document.getElementById("opType").addEventListener("click",e=>{
 OVERLAY.addEventListener("click",e=>{if(e.target===OVERLAY)closeOp();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){if(PICKOVERLAY.classList.contains("open"))closePick();else if(OVERLAY.classList.contains("open"))closeOp();}});
 
+window.WalletApp={
+  getState:()=>state,
+  setState:(s)=>{
+    try{
+      if(s&&(!s.version||s.version<3)&&!localStorage.getItem("argentos-wallet-pre-v3-backup"))localStorage.setItem("argentos-wallet-pre-v3-backup",JSON.stringify(s));
+    }catch(e){}
+    state=normalize(s);save();renderAll();
+  },
+  reset:()=>{state=def();save();renderAll();}
+};
 renderAll();
 </script>
+<script src="sheet.js"></script>
 </body>
 </html>
