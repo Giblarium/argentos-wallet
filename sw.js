@@ -1,7 +1,8 @@
-const CACHE = "argentos-wallet-v4";
+const CACHE = "argentos-wallet-v5";
 const ASSETS = [
   "./",
   "./index.html",
+  "./items-data.js",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
