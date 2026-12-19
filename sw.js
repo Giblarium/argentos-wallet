@@ -1,4 +1,4 @@
-﻿const CACHE = "argentos-app-v17";
+const CACHE = "argentos-app-v18";
 const ASSETS = [
   "./",
   "./index.html",

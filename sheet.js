@@ -3,13 +3,19 @@
 (function () {
   "use strict";
 
-  const D = window.ARGENTOS;
-  if (!D) return;
+  const ROOT = window.ARGENTOS;
+  if (!ROOT || !ROOT.levels) return;
 
   const KEY = "argentos-sheet-v1";
+  const LEVELS = Object.keys(ROOT.levels).sort(function (a, b) { return Number(a) - Number(b); });
+  let D = ROOT.levels[String(ROOT.current)];
+  let byKey = {};
+  function loadData() {
+    byKey = {};
+    D.abilities.forEach(function (a) { byKey[a.key] = a; });
+  }
+  loadData();
   const DEFAULT_ATTUNEMENT = ["Хрустальный клинок", "Многообразный инструмент"];
-  const byKey = {};
-  D.abilities.forEach(function (a) { byKey[a.key] = a; });
 
   /* ---------- утилиты ---------- */
 
@@ -59,7 +65,7 @@
       concentration: "",
       exhaustion: 0,
       inspiration: false,
-      drake: { hp: D.drake.hp, max: D.drake.hp },
+      drake: { hp: D.drake.hp, max: D.drake.hp, element: D.drake.defaultElement || "cold" },
       dragon: { active: false, hp: 0, max: 0 },
       dragonBreath: { ready: true, last: null },
       dspells: {},
@@ -76,7 +82,7 @@
     return s;
   }
 
-  function normalize(raw) {
+  function normalizeSheet(raw) {
     const d = defState();
     raw = raw && typeof raw === "object" ? raw : {};
     const hp = Object.assign({}, d.hp, raw.hp || {});
@@ -101,6 +107,10 @@
     const drakeRaw = raw.drake || {};
     const drakeMax = Math.max(1, int(drakeRaw.max, D.drake.hp));
     const drakeHp = clamp(int(drakeRaw.hp, drakeMax), 0, drakeMax);
+    const drakeElements = D.drake.elements || [];
+    const drakeElement = drakeElements.some(function (e) { return e.id === drakeRaw.element; })
+      ? drakeRaw.element
+      : (D.drake.defaultElement || (drakeElements[0] && drakeElements[0].id) || "cold");
 
     const s = {
       v: 1,
@@ -118,7 +128,7 @@
       concentration: typeof raw.concentration === "string" ? raw.concentration : "",
       exhaustion: clamp(int(raw.exhaustion, 0), 0, 6),
       inspiration: !!raw.inspiration,
-      drake: { hp: drakeHp, max: drakeMax },
+      drake: { hp: drakeHp, max: drakeMax, element: drakeElement },
       dragon: dragon,
       dragonBreath: {
         ready: !(raw.dragonBreath && raw.dragonBreath.ready === false),
@@ -161,30 +171,251 @@
     return s;
   }
 
-  function load() {
+  function defStore() {
+    return {
+      v: 2,
+      xp: 0,
+      xpLog: [],
+      activeLevel: String(ROOT.current),
+      sheets: {}
+    };
+  }
+
+  /* v1 — плоский лист без уровней; v2 — { xp, xpLog, activeLevel, sheets } */
+  function normalizeStore(raw) {
+    if (!raw || typeof raw !== "object") return normalizeStore(defStore());
+
+    if (raw.v === 2 && raw.sheets && typeof raw.sheets === "object") {
+      const store = defStore();
+      store.xp = Math.max(0, int(raw.xp, 0));
+      store.xpLog = Array.isArray(raw.xpLog)
+        ? raw.xpLog
+            .filter(function (e) { return e && isFinite(Number(e.amount)); })
+            .map(function (e) { return { t: e.t || Date.now(), amount: Number(e.amount) }; })
+            .slice(0, 60)
+        : [];
+      LEVELS.forEach(function (level) {
+        if (!raw.sheets[level]) return;
+        const prev = D;
+        D = ROOT.levels[level];
+        store.sheets[level] = normalizeSheet(raw.sheets[level]);
+        D = prev;
+      });
+      if (!Object.keys(store.sheets).length) {
+        const cur = String(ROOT.current);
+        const prev = D;
+        D = ROOT.levels[cur];
+        store.sheets[cur] = defState();
+        D = prev;
+      }
+      store.activeLevel = store.sheets[String(raw.activeLevel)]
+        ? String(raw.activeLevel)
+        : Object.keys(store.sheets)[0];
+      return store;
+    }
+
+    const level = String(ROOT.current);
+    const store = defStore();
+    store.xp = Math.max(0, int(raw.xp, 0));
+    store.activeLevel = level;
+    const prev = D;
+    D = ROOT.levels[level];
+    store.sheets[level] = normalizeSheet(raw);
+    D = prev;
+    return store;
+  }
+
+  function loadStore() {
     try {
       const raw = localStorage.getItem(KEY);
-      if (raw) return normalize(JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.v !== 2) {
+          try {
+            if (!localStorage.getItem("argentos-sheet-pre-v2-backup")) {
+              localStorage.setItem("argentos-sheet-pre-v2-backup", raw);
+            }
+          } catch (e) {}
+        }
+        return normalizeStore(parsed);
+      }
     } catch (e) {}
-    return defState();
+    return normalizeStore(defStore());
   }
 
-  let S = load();
+  let W = loadStore();
+  let S = W.sheets[W.activeLevel];
+  D = ROOT.levels[W.activeLevel];
+  loadData();
+  try { localStorage.setItem(KEY, JSON.stringify(W)); } catch (e) {}
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    try {
+      W.sheets[W.activeLevel] = S;
+      localStorage.setItem(KEY, JSON.stringify(W));
+    } catch (e) {}
   }
   function setSheetState(next) {
-    S = normalize(next);
+    S = normalizeSheet(next);
+    W.sheets[W.activeLevel] = S;
     save();
     renderAll();
   }
   function resetSheet() {
     S = defState();
+    W.sheets[W.activeLevel] = S;
     save();
     renderAll();
   }
   function getSheetState() { return S; }
+  function getStoreState() { return W; }
+
+  function setStoreState(raw) {
+    W = normalizeStore(raw);
+    S = W.sheets[W.activeLevel];
+    D = ROOT.levels[W.activeLevel];
+    loadData();
+    save();
+    renderAll();
+  }
+
+  function activateLevel(level) {
+    const key = String(level);
+    if (!ROOT.levels[key]) return false;
+    D = ROOT.levels[key];
+    loadData();
+    W.activeLevel = key;
+    if (!W.sheets[key]) W.sheets[key] = defState();
+    S = W.sheets[key];
+    save();
+    renderAll();
+    return true;
+  }
+
+  function drakeElement() {
+    const list = D.drake.elements || [];
+    return list.filter(function (e) { return e.id === S.drake.element; })[0] ||
+      list.filter(function (e) { return e.id === D.drake.defaultElement; })[0] ||
+      list[0] || { id: "cold", name: "Холод", dmg: "холодом" };
+  }
+  function drakeText(text) {
+    return String(text || "").replace(/\{dmg\}/g, drakeElement().dmg);
+  }
+
+  /* ---------- опыт и уровни ---------- */
+
+  function xpLevelOf(xp) {
+    let level = 1;
+    for (let i = 0; i < ROOT.xpTable.length; i++) {
+      if (xp >= ROOT.xpTable[i]) level = i + 1;
+    }
+    return level;
+  }
+  function highestSheet() {
+    return LEVELS.length ? LEVELS[LEVELS.length - 1] : null;
+  }
+  function xpThreshold(level) { return ROOT.xpTable[level - 1] || 0; }
+  function xpNextThreshold(level) { return level < 20 ? ROOT.xpTable[level] : null; }
+
+  function addXp(amount) {
+    const n = int(amount, 0);
+    if (!n) { toastSafe("Введите сумму опыта"); return; }
+    const before = W.xp;
+    W.xp = Math.max(0, W.xp + n);
+    const delta = W.xp - before;
+    if (!delta) { toastSafe("Опыт уже 0"); return; }
+    W.xpLog.unshift({ t: Date.now(), amount: delta });
+    W.xpLog = W.xpLog.slice(0, 60);
+    save();
+    renderXp();
+    refreshHeader();
+    toastSafe((delta > 0 ? "+" : "−") + Math.abs(delta).toLocaleString("ru-RU") + " XP");
+  }
+  function undoXp() {
+    const last = W.xpLog.shift();
+    if (!last) { toastSafe("Журнал опыта пуст"); return; }
+    W.xp = Math.max(0, W.xp - last.amount);
+    save();
+    renderXp();
+    refreshHeader();
+    toastSafe("Отменено: " + (last.amount > 0 ? "−" : "+") +
+      Math.abs(last.amount).toLocaleString("ru-RU") + " XP");
+  }
+  function switchLevel(key) {
+    if (!ROOT.levels[String(key)]) return false;
+    if (Number(key) > Number(W.activeLevel) && W.xp < xpThreshold(int(key, 1))) {
+      toastSafe("До " + key + " уровня нужно " +
+        xpThreshold(int(key, 1)).toLocaleString("ru-RU") + " XP");
+      return false;
+    }
+    return activateLevel(key);
+  }
+  function levelPanelHTML() {
+    if (LEVELS.length < 2) return "";
+    const cur = String(W.activeLevel);
+    const below = LEVELS.filter(function (k) { return Number(k) < Number(cur); });
+    const above = LEVELS.filter(function (k) { return Number(k) > Number(cur); });
+    const ready = above.filter(function (k) { return W.xp >= xpThreshold(int(k, 1)); });
+    if (!ready.length) {
+      return below.length
+        ? '<div class="lvlhist">' + below.map(function (k) {
+            return '<button class="lvlpill" data-act="levelGo" data-level="' + k +
+              '" title="Открыть лист ' + k + ' уровня">Лист ' + k + " ур.</button>";
+          }).join("") + "</div>"
+        : "";
+    }
+    const prev = below.length ? below[below.length - 1] : null;
+    const up = ready[0];
+    const prevBtn = '<button class="btn small" data-act="levelGo" data-level="' + (prev || "") + '"' +
+      (prev ? "" : " disabled") + ' aria-label="Предыдущий уровень">‹</button>';
+    const upBtn = '<button class="btn small primary" data-act="levelGo" data-level="' + up +
+      '" aria-label="Следующий уровень">На ' + up + ' уровень ›</button>';
+    return '<div class="lvlswitch">' + prevBtn +
+      '<span class="lvlcur">Лист <b>' + cur + "</b> ур.</span>" + upBtn + "</div>";
+  }
+  function renderXp() {
+    const el = document.getElementById("sheetXp");
+    if (!el) return;
+    const level = D.meta.level;
+    const earnedLevel = xpLevelOf(W.xp);
+    const next = xpNextThreshold(level);
+    const base = xpThreshold(level);
+    const pct = next ? clamp(Math.round((100 * (W.xp - base)) / (next - base)), 0, 100) : 100;
+    const rest = next != null ? Math.max(0, next - W.xp) : 0;
+    el.innerHTML =
+      '<div class="card">' +
+        '<div class="reshead"><b>Опыт</b><span class="muted">' + level + ' уровень · ' +
+          W.xp.toLocaleString("ru-RU") + (next != null ? " / " + next.toLocaleString("ru-RU") : "") +
+          " XP</span></div>" +
+        (next != null ? '<div class="hpbar"><div style="width:' + pct + '%"></div></div>' : "") +
+        levelPanelHTML() +
+        '<div class="hint">' + (earnedLevel > level
+          ? "Опыта хватает на " + earnedLevel + " уровень."
+          : next != null
+            ? "До " + (level + 1) + " уровня: " + rest.toLocaleString("ru-RU") + " XP"
+            : "Предел развития достигнут") + "</div>" +
+        (earnedLevel > level && String(highestSheet()) === String(level)
+          ? '<div class="hint" style="color:var(--gold)">Лист ' + earnedLevel +
+            " уровня в приложении ещё не заведён.</div>"
+          : "") +
+        '<div class="inline"><input id="xpAmount" inputmode="text" placeholder="Сумма (+ или −)" aria-label="Сумма опыта">' +
+          '<button class="btn primary" data-act="xpAdd">Начислить</button></div>' +
+        '<div class="btnrow">' +
+          '<button class="btn small" data-act="xpQuick" data-n="10">+10</button>' +
+          '<button class="btn small" data-act="xpQuick" data-n="50">+50</button>' +
+          '<button class="btn small" data-act="xpQuick" data-n="100">+100</button>' +
+          (W.xpLog.length ? '<button class="btn small" data-act="xpUndo">Отменить последнее</button>' : "") +
+        "</div>" +
+        (W.xpLog.length
+          ? '<div class="hint">' + W.xpLog.slice(0, 5).map(function (e) {
+              const d = new Date(e.t).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+              const amount = Number(e.amount);
+              return d + " · " + (amount > 0 ? "+" : "−") +
+                Math.abs(amount).toLocaleString("ru-RU");
+            }).join(" &nbsp;·&nbsp; ") + "</div>"
+          : "") +
+      "</div>";
+  }
 
   /* ---------- журнал и кубики ---------- */
 
@@ -214,15 +445,29 @@
       detail: count + "к" + sides + " [" + rolls.join(", ") + "]" + (flat ? " " + fmt(flat) : "")
     };
   }
-  function rollD20(bonus, label) {
+  function rollMode(opts) {
+    const extraAdv = !!(opts && opts.adv);
+    const extraDis = !!(opts && opts.dis);
+    const hasAdv = S.diceMode === "adv" || extraAdv;
+    const hasDis = S.diceMode === "dis" || extraDis;
+    if (hasAdv && hasDis) return "normal";
+    if (hasAdv) return "adv";
+    if (hasDis) return "dis";
+    return "normal";
+  }
+  function rollD20(bonus, label, opts) {
+    const mode = rollMode(opts);
     const a = randDie(20);
-    const b = randDie(20);
-    const mode = S.diceMode;
+    const b = mode === "normal" ? a : randDie(20);
     const die = mode === "adv" ? Math.max(a, b) : mode === "dis" ? Math.min(a, b) : a;
     const total = die + bonus;
     const crit = die === 20;
     const detail = mode === "normal" ? "к20 " + a : "к20 " + a + "/" + b;
-    const msg = label + " — " + detail + " " + fmt(bonus) + " = " + total + (crit ? " · крит!" : "");
+    const hasAdv = S.diceMode === "adv" || !!(opts && opts.adv);
+    const hasDis = S.diceMode === "dis" || !!(opts && opts.dis);
+    const note = hasAdv && hasDis ? " · преим./помеха" : "";
+    const msg = label + " — " + detail + " " + fmt(bonus) + " = " + total +
+      (crit ? " · крит!" : "") + note;
     pushLog(msg);
     toastSafe(msg, crit ? "crit" : "");
     return total;
@@ -340,6 +585,7 @@
 
     renderEquipment();
     renderCounters();
+    renderXp();
   }
 
   /* ---------- снаряжение из кошелька ---------- */
@@ -486,12 +732,13 @@
       const list = D.specialActions.filter(function (a) { return a.kind === g.id; });
       if (!list.length) return "";
       return '<h3 class="srcgroup">' + g.title + "</h3>" + list.map(function (a) {
+        const dmgType = a.elementDmg ? drakeElement().dmg : (a.dmgType || "");
         return '<div class="card atk">' +
           '<div class="atkhead"><b>' + esc(a.name) + '</b><span class="tag">' + esc(a.source) + "</span></div>" +
-          '<div class="spelltext">' + esc(a.text) + "</div>" +
+          '<div class="spelltext">' + esc(drakeText(a.text)) + "</div>" +
           '<div class="btnrow">' +
             (a.dmg ? '<button class="btn small" data-act="atkDmg" data-dmg="' + a.dmg +
-              '" data-type="' + esc(a.dmgType) + '" data-name="' + esc(a.name) + '">Урон ' +
+              '" data-type="' + esc(dmgType) + '" data-name="' + esc(a.name) + '">Урон ' +
               a.dmg.replace("d", "к") + "</button>" : "") +
             (a.note ? '<span class="muted" style="align-self:center">' + esc(a.note) + "</span>" : "") +
           "</div>" +
@@ -598,7 +845,7 @@
           (a.heal ? '<button class="btn small" data-act="swordHeal" data-dmg="' + a.heal +
             '">Лечение зарядом</button>' : "") +
         "</div>" +
-        (a.note ? '<div class="hint">' + esc(a.note) + "</div>" : "") +
+        (a.note ? '<div class="hint">' + esc(drakeText(a.note)) + "</div>" : "") +
       "</div>";
     }).join("");
 
@@ -650,6 +897,7 @@
         "</div>" +
         '<div class="hint">Фокусировка: ' + esc(D.spells.focus) + "</div>" +
         '<div class="hint">Заклинания 1-го круга можно творить за ячейку 2-го.</div>' +
+        '<div class="hint">В — вербальный, С — соматический, М — материальный компонент.</div>' +
       "</div>" +
       D.spells.slots.map(function (sl) {
         const used = S.slots[sl.level] || 0;
@@ -687,6 +935,8 @@
         '<div class="tags">' + sp.tags.map(function (t) {
           return '<span class="chip">' + esc(t) + "</span>";
         }).join("") + "</div>" +
+        '<div class="hint"' + (/зм/.test(sp.components || "") ? ' style="color:var(--gold)"' : "") +
+          '>Компоненты: ' + esc(sp.components || "—") + "</div>" +
         '<div class="spelltext">' + esc(sp.text) + "</div>" +
         '<div class="btnrow">' + buttons.join("") + "</div>" +
       "</div>";
@@ -703,6 +953,8 @@
     document.getElementById("magicExtra").innerHTML =
       '<div class="card spell">' +
         '<div class="spellhead"><b>' + esc(c.name) + '</b><span class="tag">заговор</span></div>' +
+        '<div class="hint"' + (/зм/.test(c.components || "") ? ' style="color:var(--gold)"' : "") +
+          '>Компоненты: ' + esc(c.components || "—") + "</div>" +
         '<div class="spelltext">' + esc(c.text) + "</div>" +
         (c.link ? '<div class="btnrow"><a class="btn small push" href="' + esc(c.link) +
           '" target="_blank" rel="noopener">dnd.su ↗</a></div>' : "") +
@@ -714,14 +966,23 @@
     const frost = document.getElementById("dragonFrost");
     if (!frost) return;
     const pct = S.drake.max ? Math.round((100 * S.drake.hp) / S.drake.max) : 0;
+    const el = drakeElement();
+    const elements = D.drake.elements || [];
 
     frost.innerHTML =
       '<div class="card hero"><div class="dragonmark">🐲</div><div class="hero-body">' +
         '<div class="hero-name">' + esc(D.drake.name) + "</div>" +
-        '<div class="hero-title">' + esc(D.drake.type) + " · " + esc(D.drake.element) + "</div>" +
+        '<div class="hero-title">' + esc(D.drake.type) + " · " + esc(el.name) + "</div>" +
         '<div class="hero-meta"><span>' + esc(D.drake.size) + " · КД " + D.drake.ac +
-          " · " + D.drake.speed + "</span><span>Иммунитет: " + D.drake.immune + "</span></div>" +
+          " · " + D.drake.speed + "</span><span>Иммунитет: " + esc(el.name) + "</span></div>" +
       "</div></div>" +
+      '<div class="card"><div class="reshead"><b>Сущность дракона</b><span class="muted">выбор при призыве</span></div>' +
+        '<div class="chips">' + elements.map(function (e) {
+          return '<button class="chipbtn' + (e.id === el.id ? " on" : "") +
+            '" data-act="drakeElement" data-id="' + esc(e.id) + '">' + esc(e.name) + "</button>";
+        }).join("") + "</div>" +
+        '<div class="hint">Выбранная стихия определяет иммунитет Фроствинга, урон «Усиленных ударов», с 7 ур. — дополнительный урон укуса и сопротивление Аргентоса. С 11 ур. «Дыхание дрейка» выбирает тип независимо. По умолчанию — холод.</div>' +
+      "</div>" +
       '<div class="card"><div class="hpline"><span>Хиты</span><span class="hpbig">' +
         S.drake.hp + " / " + S.drake.max + "</span></div>" +
         '<div class="hpbar"><div style="width:' + pct + '%"></div></div>' +
@@ -747,14 +1008,15 @@
         '<button class="btn small" data-act="atkDmg" data-dmg="' + D.drake.bite.dmg +
           '" data-type="колющий" data-name="Укус Фроствинга">Урон</button>' +
       "</div>" +
-      '<div class="card"><b>Реакция</b><div class="spelltext">' + esc(D.drake.reaction) + "</div></div>" +
+      '<div class="card"><b>Реакция</b><div class="spelltext">' + esc(drakeText(D.drake.reaction)) + "</div></div>" +
       '<div class="card"><b>Снаряжение и топливо</b><div class="hint">' + esc(D.drake.gear) +
         "</div><div class=\"hint\">" + esc(D.drake.fuel) + "</div></div>";
 
     document.getElementById("dragonProgress").innerHTML =
       '<div class="card"><table><thead><tr><th>Уровень</th><th>Размер</th><th>Что меняется</th></tr></thead><tbody>' +
       D.drake.progression.map(function (p) {
-        return "<tr><td>" + esc(p.level) + "</td><td>" + esc(p.size) + "</td><td>" + esc(p.text) + "</td></tr>";
+        return "<tr><td>" + esc(p.level) + "</td><td>" + esc(p.size) + "</td><td>" +
+          esc(drakeText(p.text)) + "</td></tr>";
       }).join("") + "</tbody></table></div>";
 
     const active = S.dragon.active;
@@ -1113,6 +1375,23 @@
       S.diceMode = b.dataset.mode;
       save();
       renderCombat();
+    } else if (act === "xpAdd") {
+      const input = document.getElementById("xpAmount");
+      addXp(input ? input.value : 0);
+      if (input) input.value = "";
+    } else if (act === "xpQuick") {
+      addXp(b.dataset.n);
+    } else if (act === "xpUndo") {
+      undoXp();
+    } else if (act === "levelGo") {
+      switchLevel(b.dataset.level);
+    } else if (act === "drakeElement") {
+      const el = (D.drake.elements || []).filter(function (e) { return e.id === b.dataset.id; })[0];
+      if (!el || !S.drake || S.drake.element === el.id) return;
+      S.drake.element = el.id;
+      pushLog("Стихия Фроствинга: " + el.name);
+      commit();
+      toastSafe("Стихия Фроствинга: " + el.name);
     } else if (act === "drakeHp") {
       S.drake.hp = clamp(S.drake.hp + int(b.dataset.d, 0), 0, S.drake.max);
       commit();
@@ -1212,15 +1491,23 @@
 
   /* ---------- экспорт, импорт, сброс ---------- */
 
-  function exportAll() {
-    const wallet = window.WalletApp ? window.WalletApp.getState() : null;
-    const payload = {
+  function buildStorePayload() {
+    return {
       app: "argentos",
       version: 3,
+      v: 2,
       exportedAt: new Date().toISOString(),
-      wallet: wallet,
+      wallet: window.WalletApp ? window.WalletApp.getState() : null,
+      xp: W.xp,
+      xpLog: W.xpLog,
+      activeLevel: W.activeLevel,
+      sheets: W.sheets,
       sheet: S
     };
+  }
+
+  function exportAll() {
+    const payload = buildStorePayload();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1243,8 +1530,17 @@
           if (window.WalletApp) window.WalletApp.setState(parsed);
           imported = true;
         }
-        if (parsed && parsed.sheet) {
-          S = normalize(parsed.sheet);
+        if (parsed && parsed.sheets) {
+          W = normalizeStore(parsed);
+          S = W.sheets[W.activeLevel];
+          D = ROOT.levels[W.activeLevel];
+          loadData();
+          save();
+          imported = true;
+        } else if (parsed && parsed.sheet) {
+          S = normalizeSheet(parsed.sheet);
+          W.sheets[W.activeLevel] = S;
+          if (parsed.xp != null) W.xp = Math.max(0, int(parsed.xp, 0));
           save();
           imported = true;
         }
@@ -1259,10 +1555,200 @@
     reader.readAsText(file);
   }
 
+  /* ---------- ссылка на данные ---------- */
+
+  function bytesToB64url(bytes) {
+    let bin = "";
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function b64urlToBytes(text) {
+    let s = String(text).replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function encodeSharePayload(payload) {
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    if (typeof CompressionStream === "function") {
+      try {
+        const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+        const buf = await new Response(stream).arrayBuffer();
+        return "z" + bytesToB64url(new Uint8Array(buf));
+      } catch (e) {}
+    }
+    return "j" + bytesToB64url(bytes);
+  }
+  async function decodeShare(text) {
+    const mode = text.charAt(0);
+    const body = (mode === "z" || mode === "j") ? text.slice(1) : text;
+    const bytes = b64urlToBytes(body);
+    let json;
+    if (mode === "z") {
+      if (typeof DecompressionStream !== "function") throw new Error("Нет поддержки сжатия");
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      json = await new Response(stream).text();
+    } else {
+      json = new TextDecoder().decode(bytes);
+    }
+    return JSON.parse(json);
+  }
+  function buildSharePayload() {
+    return {
+      app: "argentos",
+      v: 3,
+      exportedAt: new Date().toISOString(),
+      wallet: window.WalletApp ? window.WalletApp.getState() : null,
+      xp: W.xp,
+      xpLog: W.xpLog,
+      activeLevel: W.activeLevel,
+      sheets: W.sheets
+    };
+  }
+  async function buildShareLink() {
+    const encoded = await encodeSharePayload(buildSharePayload());
+    return location.origin + location.pathname + "#d=" + encoded;
+  }
+  function clearShareHash() {
+    try { history.replaceState(null, "", location.pathname + location.search); }
+    catch (e) { location.hash = ""; }
+  }
+  async function copyText(text, box) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+    if (box) {
+      box.focus();
+      box.select();
+      try { return document.execCommand("copy"); } catch (e) {}
+    }
+    return false;
+  }
+  function closeOverlay(ov) {
+    if (!ov) return;
+    ov.remove();
+    document.body.classList.remove("lock");
+  }
+  function openOverlay(html) {
+    const ov = document.createElement("div");
+    ov.className = "overlay open";
+    ov.innerHTML = '<div class="sheet" role="dialog" aria-modal="true">' + html + "</div>";
+    document.body.appendChild(ov);
+    document.body.classList.add("lock");
+    ov.addEventListener("click", function (e) {
+      if (e.target === ov) closeOverlay(ov);
+    });
+    return ov;
+  }
+  async function shareLink() {
+    let link;
+    try { link = await buildShareLink(); }
+    catch (e) { toastSafe("Не удалось создать ссылку"); return; }
+    const ov = openOverlay(
+      '<div class="sh-head"><div class="t">Поделиться данными</div><button class="x" data-close aria-label="Закрыть">×</button></div>' +
+      '<div class="hint">Ссылка содержит текущий лист и кошелёк. Открывший её увидит эти данные.</div>' +
+      '<textarea class="share-link" id="shareLinkBox" readonly rows="3" aria-label="Ссылка на данные"></textarea>' +
+      '<div class="hint" id="shareLen"></div>' +
+      '<button class="btn primary block" data-copy style="margin-top:8px">Скопировать ссылку</button>' +
+      (navigator.share ? '<button class="btn block" data-native style="margin-top:8px">Поделиться…</button>' : "") +
+      '<button class="btn block" data-close style="margin-top:8px">Закрыть</button>'
+    );
+    const box = ov.querySelector("#shareLinkBox");
+    box.value = link;
+    ov.querySelector("#shareLen").textContent = link.length > 8000
+      ? "Ссылка длинная: " + link.length + " символов. Для мессенджеров надёжнее экспорт в файл."
+      : "Длина ссылки: " + link.length + " символов.";
+    ov.addEventListener("click", async function (e) {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.hasAttribute("data-close")) { closeOverlay(ov); return; }
+      if (b.hasAttribute("data-copy")) {
+        const ok = await copyText(link, box);
+        toastSafe(ok ? "Ссылка скопирована" : "Скопируй ссылку из поля");
+        return;
+      }
+      if (b.hasAttribute("data-native")) {
+        try {
+          await navigator.share({ title: "Аргентос", text: "Данные приложения «Аргентос»", url: link });
+        } catch (err) {}
+      }
+    });
+    box.focus();
+    box.select();
+  }
+  function sharedSummary(payload) {
+    const level = String(payload.activeLevel || ROOT.current);
+    const sheetData = ROOT.levels[level] || D;
+    const items = payload.wallet && Array.isArray(payload.wallet.items) ? payload.wallet.items.length : 0;
+    const xp = Number(payload.xp) || 0;
+    return sheetData.meta.name + " · " + level + " уровень · " +
+      xp.toLocaleString("ru-RU") + " XP · предметов: " + items;
+  }
+  function applySharedPayload(payload) {
+    if (payload.wallet && window.WalletApp) window.WalletApp.setState(payload.wallet);
+    if (payload.sheets) {
+      setStoreState({
+        v: 2,
+        xp: payload.xp,
+        xpLog: payload.xpLog,
+        activeLevel: payload.activeLevel,
+        sheets: payload.sheets
+      });
+    } else if (payload.sheet) {
+      S = normalizeSheet(payload.sheet);
+      W.sheets[W.activeLevel] = S;
+      if (payload.xp != null) W.xp = Math.max(0, int(payload.xp, 0));
+      save();
+      renderAll();
+    }
+    clearShareHash();
+  }
+  function showImportDialog(payload) {
+    const ov = openOverlay(
+      '<div class="sh-head"><div class="t">Данные из ссылки</div><button class="x" data-keep aria-label="Закрыть">×</button></div>' +
+      '<div class="card" style="margin-bottom:10px"><div class="eqtitle">Что в ссылке</div>' +
+        '<div class="spelltext">' + esc(sharedSummary(payload)) + "</div></div>" +
+      '<div class="hint">Импорт заменит текущие лист и кошелёк на этом устройстве.</div>' +
+      '<button class="btn primary block" data-apply style="margin-top:10px">Импортировать</button>' +
+      '<button class="btn block" data-keep style="margin-top:8px">Оставить текущие данные</button>'
+    );
+    ov.addEventListener("click", function (e) {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.hasAttribute("data-apply")) {
+        applySharedPayload(payload);
+        closeOverlay(ov);
+        toastSafe("Данные из ссылки загружены");
+      } else if (b.hasAttribute("data-keep")) {
+        closeOverlay(ov);
+        clearShareHash();
+      }
+    });
+  }
+  async function handleSharedHash() {
+    const m = /^#d=(.+)$/.exec(location.hash || "");
+    if (!m) return;
+    let payload = null;
+    try { payload = await decodeShare(m[1]); }
+    catch (e) { toastSafe("Ссылка с данными повреждена"); clearShareHash(); return; }
+    if (!payload || payload.app !== "argentos") {
+      toastSafe("В ссылке нет данных Аргентоса");
+      clearShareHash();
+      return;
+    }
+    showImportDialog(payload);
+  }
+
   function resetAll(done) {
     if (!confirm("Сбросить лист и кошелёк? Это удалит всё игровое состояние.")) return;
     if (window.WalletApp) window.WalletApp.reset();
-    S = defState();
+    W = normalizeStore(defStore());
+    S = W.sheets[W.activeLevel];
+    D = ROOT.levels[W.activeLevel];
+    loadData();
     save();
     renderAll();
     if (done) done();
@@ -1271,16 +1757,28 @@
 
   window.SheetApp = {
     getState: getSheetState,
+    getStore: getStoreState,
     setState: setSheetState,
+    setStore: setStoreState,
+    setLevel: switchLevel,
+    addXp: addXp,
+    undoXp: undoXp,
     reset: resetSheet,
     exportAll: exportAll,
     importAll: importAll,
     resetAll: resetAll,
+    shareLink: shareLink,
+    buildShareLink: buildShareLink,
     refreshEquipment: renderEquipment
   };
 
   window.addEventListener("argentos:wallet-changed", renderEquipment);
 
+  const shareBtn = document.getElementById("share");
+  if (shareBtn) shareBtn.addEventListener("click", function () { shareLink(); });
+
   renderAll();
   if (typeof window.switchTab === "function") window.switchTab("sheet");
+  window.addEventListener("hashchange", function () { handleSharedHash(); });
+  handleSharedHash();
 })();
