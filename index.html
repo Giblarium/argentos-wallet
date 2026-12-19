@@ -350,6 +350,9 @@
     <div class="card">
       <div class="hint">Данные хранятся в памяти браузера. Делай «Экспорт», чтобы не потерять их при очистке данных или смене телефона.</div>
     </div>
+    <div class="card">
+      <div class="reshead"><b>Версия приложения</b><span class="muted" id="appVersion"></span></div>
+    </div>
   </section>
 </main>
 
@@ -421,6 +424,7 @@
 <script src="sheet-data.js"></script>
 <script>
 const KEY="argentos-wallet-v2";
+const APP_VERSION="v19";
 const COINS=[["mm","мм"],["sm","см"],["zm","зм"]];
 const LK_PER_KP=5;
 const STATE_VERSION=4;
@@ -942,6 +946,8 @@ if("serviceWorker" in navigator){
   });
 }
 document.getElementById("stamp").textContent="D&D 5e · 2014 · сохранено "+new Date().toLocaleString("ru-RU");
+const versionEl=document.getElementById("appVersion");
+if(versionEl) versionEl.textContent=APP_VERSION;
 
 const OVERLAY=document.getElementById("opOverlay");
 let opType="expense";
